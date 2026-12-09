@@ -1,0 +1,7 @@
+# Python 3.10+
+pandas>=2.2                    # limpeza, transformacao e metricas compartilhadas
+psycopg2-binary>=2.9           # conexao e carga no PostgreSQL
+streamlit>=1.38                # dashboard interativo (opcional 5.4)
+
+# Opcional (5.4): instale em ambiente/imagem proprio para orquestracao via DAG
+# apache-airflow>=2.9

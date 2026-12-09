@@ -1,0 +1,30 @@
+[project]
+name = "pipeline-pncp-controladoria"
+version = "0.1.0"
+description = "Pipeline ETL PNCP 2025, Star Schema no PostgreSQL e dashboards (Power BI e Streamlit) para Controladoria"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "psycopg2-binary>=2.9",
+    "streamlit>=1.38",
+]
+
+[project.optional-dependencies]
+airflow = [
+    "apache-airflow>=2.9",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src", "app", "airflow"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
