@@ -1,0 +1,15 @@
+{
+  "name": "PNCP Controladoria",
+  "dataColors": ["#2F6B3D", "#729B4B", "#A5C67A", "#D0A340", "#3D718C", "#AD5B4D"],
+  "background": "#FFFFFF",
+  "foreground": "#1E2A1F",
+  "tableAccent": "#2F6B3D",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "title": [{ "show": true, "fontFamily": "Segoe UI", "fontSize": 12, "fontColor": { "solid": { "color": "#1E2A1F" } } }],
+        "labels": [{ "fontFamily": "Segoe UI", "color": { "solid": { "color": "#1E2A1F" } } }]
+      }
+    }
+  }
+}

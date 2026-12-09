@@ -1,0 +1,12 @@
+Calendario =
+VAR DataMinima = MIN(base_analitica[data_publicacao])
+VAR DataMaxima = MAX(base_analitica[data_publicacao])
+RETURN
+ADDCOLUMNS(
+    CALENDAR(DataMinima, DataMaxima),
+    "Ano", YEAR([Date]),
+    "Numero do Mes", MONTH([Date]),
+    "Nome do Mes", FORMAT([Date], "MMMM", "pt-BR"),
+    "Ano-Mes", FORMAT([Date], "YYYY-MM"),
+    "Ano-Mes Num", YEAR([Date]) * 100 + MONTH([Date])
+)

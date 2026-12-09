@@ -1,0 +1,26 @@
+{
+  "report": "Contratações públicas federais | PNCP 2025",
+  "source": "data/processed/base_analitica.csv",
+  "pages": [
+    {
+      "name": "Visão geral",
+      "slicers": ["Calendario[Date]", "base_analitica[regiao]", "base_analitica[perfil_gasto]", "base_analitica[nome_modalidade]"],
+      "cards": ["Volume Homologado", "Valor Estimado Comparavel", "Economia (R$)", "Economia (%)", "Percentual de Itens Comparaveis", "Concentracao Top 10 (%)", "Tempo Medio do Ciclo", "Itens Válidos"],
+      "charts": [
+        {"visual": "columnChart", "title": "Volume homologado por mês", "axis": "Calendario[Ano-Mes]", "value": "Volume Homologado"},
+        {"visual": "barChart", "title": "Volume por perfil do gasto", "axis": "base_analitica[perfil_gasto]", "value": "Volume Homologado"},
+        {"visual": "barChart", "title": "Volume por modalidade", "axis": "base_analitica[nome_modalidade]", "value": "Volume Homologado"},
+        {"visual": "barChart", "title": "Volume homologado por UF", "axis": "base_analitica[uf_sigla]", "value": "Volume Homologado"}
+      ]
+    },
+    {
+      "name": "Análises",
+      "tables": [
+        {"title": "Top 10 fornecedores", "columns": ["ni_fornecedor", "tipo_pessoa", "Volume Homologado"], "sort": "Volume Homologado DESC", "topN": 10},
+        {"title": "Ciclo por órgão (mínimo 5 ciclos)", "columns": ["nome_orgao", "Tempo Medio do Ciclo", "Contagem de dias_ciclo"], "filter": "Contagem de dias_ciclo >= 5"},
+        {"title": "Economia e modalidades", "columns": ["nome_modalidade", "Valor Estimado Comparavel", "Economia (R$)", "Economia (%)"]}
+      ]
+    }
+  ],
+  "privacy": "O campo ni_fornecedor de PF é HMAC pseudonimizado; nomes PF aparecem como Pessoa física."
+}

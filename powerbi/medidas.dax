@@ -1,0 +1,50 @@
+Valor Estimado Comparavel =
+CALCULATE(
+    SUM(base_analitica[valor_total_estimado]),
+    base_analitica[comparavel] = 1
+)
+
+Volume Homologado =
+SUM(base_analitica[valor_total_homologado])
+
+Economia (R$) =
+VAR ItensComparaveis =
+    CALCULATE(COUNTROWS(base_analitica), base_analitica[comparavel] = 1)
+RETURN
+IF(
+    ItensComparaveis > 0,
+    CALCULATE(SUM(base_analitica[economia_valor]), base_analitica[comparavel] = 1),
+    BLANK()
+)
+
+Economia (%) =
+DIVIDE([Economia (R$)], [Valor Estimado Comparavel])
+
+Percentual de Itens Comparaveis =
+DIVIDE(
+    CALCULATE(COUNTROWS(base_analitica), base_analitica[comparavel] = 1),
+    COUNTROWS(base_analitica)
+)
+
+Participacao no Volume (%) =
+DIVIDE(
+    [Volume Homologado],
+    CALCULATE([Volume Homologado], REMOVEFILTERS(base_analitica[perfil_gasto]))
+)
+
+Concentracao Top 10 (%) =
+VAR FornecedoresComVolume =
+    FILTER(
+        ADDCOLUMNS(
+            VALUES(base_analitica[ni_fornecedor]),
+            "VolumeFornecedor", CALCULATE([Volume Homologado])
+        ),
+        NOT ISBLANK(base_analitica[ni_fornecedor])
+    )
+VAR Top10 =
+    TOPN(10, FornecedoresComVolume, [VolumeFornecedor], DESC, base_analitica[ni_fornecedor], ASC)
+RETURN
+DIVIDE(SUMX(Top10, [VolumeFornecedor]), [Volume Homologado])
+
+Tempo Medio do Ciclo =
+AVERAGE(base_analitica[dias_ciclo])
