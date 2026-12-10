@@ -82,8 +82,9 @@ def obter_base_cloud():
 
     st.info(
         "Os CSVs não ficam no repositório público. Ao enviá-los, eles serão recebidos pelo "
-        "servidor do Streamlit Cloud e processados em diretório temporário; não serão gravados "
-        "no repositório. Envie apenas se isso estiver de acordo com a política de dados aplicável."
+        "servidor do Streamlit Cloud e ficarão disponíveis durante esta sessão. As tabelas "
+        "intermediárias são processadas em diretório temporário, sem gravação no repositório. "
+        "Envie apenas se isso estiver de acordo com a política de dados aplicável."
     )
     with st.form("form_base_pncp", clear_on_submit=False):
         arquivos = {
