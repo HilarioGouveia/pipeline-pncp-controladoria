@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 from pathlib import Path
 
 import streamlit as st
@@ -28,6 +29,7 @@ def obter_chave_hmac() -> str:
 
 CHAVE_HMAC = obter_chave_hmac()
 from src import metricas, montar_tabelas
+ARQUIVOS_ORIGEM = ("compras.csv", "itens.csv", "resultados.csv")
 
 
 def garantir_base_atualizada() -> int:
@@ -45,14 +47,87 @@ def garantir_base_atualizada() -> int:
     return manifesto_path.stat().st_mtime_ns
 
 
+def carregar_base_enviada(arquivos):
+    """Prepara a mesma base analítica em diretório temporário para o Streamlit Cloud."""
+    chave_id = hashlib.sha256(CHAVE_HMAC.encode("utf-8")).hexdigest()
+    with tempfile.TemporaryDirectory(prefix="pncp-cloud-") as temporario:
+        raiz = Path(temporario)
+        pasta_raw = raiz / "raw"
+        pasta_processed = raiz / "processed"
+        pasta_raw.mkdir()
+
+        for nome in ARQUIVOS_ORIGEM:
+            conteudo = arquivos[nome].getvalue()
+            (pasta_raw / nome).write_bytes(conteudo)
+
+        montar_tabelas.main(pasta_raw=pasta_raw, pasta_processed=pasta_processed)
+        manifesto = json.loads((pasta_processed / "manifesto.json").read_text(encoding="utf-8"))
+        if manifesto.get("hmac_key_id") != chave_id:
+            raise RuntimeError("A base enviada não corresponde à chave HMAC configurada.")
+
+        df = metricas.carregar_base_analitica(pasta_processed)
+        pessoas_fisicas = df["tipo_pessoa"].astype("string").str.upper().eq("PF")
+        nomes_expostos = pessoas_fisicas & df["nome_fornecedor"].astype("string").ne("Pessoa física")
+        if nomes_expostos.any():
+            raise ValueError("A base contém nome de fornecedor PF não pseudonimizado.")
+
+    return df
+
+
+def obter_base_cloud():
+    base_sessao = st.session_state.get("pncp_base_cloud")
+    if base_sessao is not None:
+        st.success("Base analítica preparada para esta sessão.")
+        return base_sessao
+
+    st.info(
+        "Os CSVs não ficam no repositório público. Ao enviá-los, eles serão recebidos pelo "
+        "servidor do Streamlit Cloud e processados em diretório temporário; não serão gravados "
+        "no repositório. Envie apenas se isso estiver de acordo com a política de dados aplicável."
+    )
+    with st.form("form_base_pncp", clear_on_submit=False):
+        arquivos = {
+            nome: st.file_uploader(nome, type=["csv"], key=f"upload_{nome}")
+            for nome in ARQUIVOS_ORIGEM
+        }
+        preparar = st.form_submit_button("Preparar base analítica", type="primary")
+
+    if preparar:
+        faltantes = [nome for nome, arquivo in arquivos.items() if arquivo is None]
+        if faltantes:
+            st.error("Selecione os três arquivos: compras.csv, itens.csv e resultados.csv.")
+        else:
+            try:
+                with st.spinner("Validando e preparando a base analítica…"):
+                    df = carregar_base_enviada(arquivos)
+                st.session_state["pncp_base_cloud"] = df
+                st.rerun()
+            except Exception as erro:
+                st.error(f"Não foi possível preparar a base analítica: {erro}")
+
+    return st.session_state.get("pncp_base_cloud")
+
+
 @st.cache_data(show_spinner="Carregando a base analítica comum…")
 def obter_base(_versao: int):
     return metricas.carregar_base_analitica()
 
 
 try:
-    versao_base = garantir_base_atualizada()
-    df_base = obter_base(versao_base)
+    manifesto_path = config.PASTA_PROCESSED / "manifesto.json"
+    base_path = config.PASTA_PROCESSED / "base_analitica.csv"
+    chave_id = hashlib.sha256(CHAVE_HMAC.encode("utf-8")).hexdigest()
+    manifesto = json.loads(manifesto_path.read_text(encoding="utf-8")) if manifesto_path.exists() else {}
+    base_local_valida = base_path.exists() and manifesto.get("hmac_key_id") == chave_id
+    fontes_locais_disponiveis = all((config.PASTA_RAW / nome).exists() for nome in ARQUIVOS_ORIGEM)
+
+    if base_local_valida or fontes_locais_disponiveis:
+        versao_base = garantir_base_atualizada()
+        df_base = obter_base(versao_base)
+    else:
+        df_base = obter_base_cloud()
+        if df_base is None:
+            st.stop()
 except Exception as erro:
     st.error(f"Não foi possível preparar a base analítica: {erro}")
     st.stop()

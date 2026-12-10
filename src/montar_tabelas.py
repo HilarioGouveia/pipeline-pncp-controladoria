@@ -31,17 +31,22 @@ REGIAO = {"AC": "Norte", "AM": "Norte", "AP": "Norte", "PA": "Norte", "RO": "Nor
 PODER = {"E": "Executivo", "L": "Legislativo", "J": "Judiciário", "N": "Não informado"}
 
 
-def ler(nome):
+def ler(nome, pasta_raw=None):
     """PRONTA. Le o CSV TUDO COMO TEXTO (dtype=str): assim o CNPJ nao perde o zero da esquerda e nada vira NaN sozinho."""
-    return pd.read_csv(config.PASTA_RAW / f"{nome}.csv", dtype=str, keep_default_na=False)
+    pasta = pasta_raw or config.PASTA_RAW
+    return pd.read_csv(pasta / f"{nome}.csv", dtype=str, keep_default_na=False)
 
 
-def main():
+def main(pasta_raw=None, pasta_processed=None):
+    pasta_raw = pasta_raw or config.PASTA_RAW
+    pasta_processed = pasta_processed or config.PASTA_PROCESSED
     chave_hmac = os.environ.get("PNCP_HMAC_KEY", "").strip()
     if not chave_hmac or chave_hmac.lower() in {"troque-por-uma-chave-secreta", "changeme", "secret"}:
         raise RuntimeError("Configure PNCP_HMAC_KEY no .env ou nos secrets do Streamlit antes de executar o ETL.")
 
-    compras, itens, resultados = ler("compras"), ler("itens"), ler("resultados")
+    compras, itens, resultados = (
+        ler("compras", pasta_raw), ler("itens", pasta_raw), ler("resultados", pasta_raw)
+    )
     print(f"Linhas lidas: compras={len(compras)}  itens={len(itens)}  resultados={len(resultados)}   (prova real: 2042 / 7077 / 15896)")
 
     # =========================================================================================
@@ -205,19 +210,19 @@ def main():
     # =========================================================================================
     # ETAPA 10 - SALVAR E CONFERIR (pronto)
     # =========================================================================================
-    config.PASTA_PROCESSED.mkdir(parents=True, exist_ok=True)
+    pasta_processed.mkdir(parents=True, exist_ok=True)
     for nome, tabela in [("fato_item_contratado", fato), ("dim_orgao", dim_orgao), ("dim_fornecedor", dim_fornecedor),
                          ("dim_modalidade", dim_modalidade), ("dim_localidade", dim_localidade)]:
-        tabela.to_csv(config.PASTA_PROCESSED / f"{nome}.csv", index=False, encoding="utf-8")
+        tabela.to_csv(pasta_processed / f"{nome}.csv", index=False, encoding="utf-8")
 
     from src import metricas
-    base_analitica = metricas.gerar_base_analitica()
+    base_analitica = metricas.gerar_base_analitica(pasta_processed)
     manifesto = {
         "linhas_base_analitica": len(base_analitica),
         "hmac_key_id": hashlib.sha256(chave_hmac.encode("utf-8")).hexdigest(),
         "identificadores_pf_pseudonimizados": True,
     }
-    (config.PASTA_PROCESSED / "manifesto.json").write_text(
+    (pasta_processed / "manifesto.json").write_text(
         json.dumps(manifesto, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 

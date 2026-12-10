@@ -173,7 +173,7 @@ docker compose --profile airflow up --build airflow
 Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O Airflow e o ETL usam a mesma chave HMAC e o mesmo database.
 
 ### 6. Streamlit Community Cloud (Opcional 5.4)
-O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git porque podem conter dados pessoais. Para publicar no Streamlit Community Cloud, disponibilize os três arquivos de origem por uma fonte privada autorizada e configure o acesso fora do repositório, além de cadastrar `PNCP_HMAC_KEY` em **App settings > Secrets** usando `.streamlit/secrets.example.toml` como formato. Não envie CSVs brutos, dados processados, `.env` nem a chave HMAC ao repositório público. Sem uma fonte de dados acessível ao app em nuvem, use a execução local ou Docker.
+O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git porque podem conter dados pessoais. No Streamlit Community Cloud, envie `compras.csv`, `itens.csv` e `resultados.csv` pelo formulário do app. O envio transmite os arquivos ao servidor do Streamlit Cloud; eles são processados em diretório temporário e a base preparada fica apenas na sessão ativa. Faça isso somente se permitido pela política de dados aplicável. Configure também `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie CSVs, dados processados, `.env` ou a chave HMAC ao repositório público.
 
 ---
 
