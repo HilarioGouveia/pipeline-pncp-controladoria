@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+from threading import Lock
 from pathlib import Path
 
 import streamlit as st
@@ -30,6 +31,7 @@ def obter_chave_hmac() -> str:
 CHAVE_HMAC = obter_chave_hmac()
 from src import metricas, montar_tabelas
 ARQUIVOS_ORIGEM = ("compras.csv", "itens.csv", "resultados.csv")
+ETL_UPLOAD_LOCK = Lock()
 
 
 def garantir_base_atualizada() -> int:
@@ -60,7 +62,16 @@ def carregar_base_enviada(arquivos):
             conteudo = arquivos[nome].getvalue()
             (pasta_raw / nome).write_bytes(conteudo)
 
-        montar_tabelas.main(pasta_raw=pasta_raw, pasta_processed=pasta_processed)
+        # Reposições do Streamlit Cloud podem manter o módulo ETL anterior em memória.
+        # Use o contrato de chamada sem argumentos e redirecione os caminhos por sessão,
+        # restaurando-os ao final; o lock evita cruzamento entre uploads concorrentes.
+        with ETL_UPLOAD_LOCK:
+            raw_original, processed_original = config.PASTA_RAW, config.PASTA_PROCESSED
+            config.PASTA_RAW, config.PASTA_PROCESSED = pasta_raw, pasta_processed
+            try:
+                montar_tabelas.main()
+            finally:
+                config.PASTA_RAW, config.PASTA_PROCESSED = raw_original, processed_original
         manifesto = json.loads((pasta_processed / "manifesto.json").read_text(encoding="utf-8"))
         if manifesto.get("hmac_key_id") != chave_id:
             raise RuntimeError("A base enviada não corresponde à chave HMAC configurada.")
