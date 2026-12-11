@@ -170,7 +170,7 @@ Abra `http://localhost:8502` para o dashboard.
 ```powershell
 docker compose --profile airflow up --build airflow
 ```
-Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O Airflow e o ETL usam a mesma chave HMAC e o mesmo database.
+Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O ETL carrega o banco `pncp_controladoria`; os metadados do Airflow ficam em um banco PostgreSQL separado, `airflow_metadata`, na mesma instância. Configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local. Sem a URL PostgreSQL, `airflow standalone` usa SQLite para desenvolvimento/testes e exibe o aviso sobre backend de metadados.
 
 ### 6. Streamlit Community Cloud (Opcional 5.4)
 O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git porque podem conter dados pessoais. No Streamlit Community Cloud, envie `compras.csv`, `itens.csv` e `resultados.csv` pelo formulário do app. O envio transmite os arquivos ao servidor e eles ficam disponíveis durante a sessão ativa; as tabelas intermediárias são escritas em diretório temporário. Faça isso somente se permitido pela política de dados aplicável. Configure também `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie CSVs, dados processados, `.env` ou a chave HMAC ao repositório público.
