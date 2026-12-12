@@ -1,10 +1,10 @@
 # Dashboard Power BI
 
-O relatório e o Streamlit usam o mesmo arquivo `data/processed/base_analitica.csv`. O ETL o gera junto com o Star Schema, depois de pseudonimizar identificadores de PF.
+O relatório e o Streamlit local usam o mesmo arquivo `data/processed/base_analitica.csv`. Depois de pseudonimizar identificadores de PF e carregar o Star Schema, o ETL exporta o CSV do PostgreSQL, uma linha por item com as dimensões necessárias aos filtros. No Streamlit Cloud, o app gera a mesma estrutura a partir dos CSVs brutos enviados, pois não acessa o PostgreSQL local.
 
 ## Criar o relatório no Power BI Desktop
 
-1. Execute `uv run python -m src.montar_tabelas` para gerar a base. O `.env` precisa conter `PNCP_HMAC_KEY`.
+1. Execute `uv run python -m src.carregar` para carregar o Star Schema e exportar a base do PostgreSQL. O `.env` precisa conter as credenciais do banco e `PNCP_HMAC_KEY`.
 2. No Power BI Desktop, crie o parâmetro de texto `BasePath` com a pasta `data/processed/`, incluindo a barra final. Por exemplo: `D:\Projects\pipeline-pncp\data\processed\`.
 3. Em **Obter dados > Consulta em branco > Editor avançado**, cole o conteúdo de `consultas/BaseAnalitica.m`. Renomeie a consulta para `base_analitica`.
 4. Importe `tema.json` em **Exibir > Temas > Procurar temas**.

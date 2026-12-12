@@ -23,7 +23,7 @@ Observacao: Estes sao trechos de codigo para lhe auxiliar. Nem tudo funcionaram 
 """
 
 import pandas as pd
-from src import banco, config, montar_tabelas
+from src import banco, config, exportar_base_analitica, montar_tabelas
 
 
 def ler(nome, **opcoes):
@@ -63,6 +63,9 @@ def main():
         raise
     finally:
         con.close()
+
+    # Exporta a mesma base detalhada dos dashboards diretamente do Star Schema.
+    exportar_base_analitica.main()
 
 
 def carregar_tabelas(con):

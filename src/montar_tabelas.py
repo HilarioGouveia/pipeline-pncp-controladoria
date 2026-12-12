@@ -87,7 +87,7 @@ def main(pasta_raw=None, pasta_processed=None):
     for ni, tipo, nome in zip(resultados["ni_fornecedor"], resultados["tipo_pessoa"], resultados["nome_fornecedor"]):
         if tipo == "PF" and ni:
             codigo = hmac.new(chave_hmac.encode("utf-8"), ni.encode("utf-8"), hashlib.sha256).hexdigest()
-            ni_pseudonimizado.append(f"PF_{codigo[:24]}")
+            ni_pseudonimizado.append(f"PF_{codigo}")
             nome_pseudonimizado.append("Pessoa física")
         else:
             ni_pseudonimizado.append(ni)

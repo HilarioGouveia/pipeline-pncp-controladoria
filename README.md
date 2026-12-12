@@ -141,22 +141,20 @@ Copy-Item env.example .env       # só na primeira configuração
 Configure `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE` e `PNCP_HMAC_KEY` em `.env`. A instância PostgreSQL 17 Alpine existente no Docker Desktop publica a porta `5434`; o database `pncp_controladoria` e a role dedicada `pncp_user` já foram criados para este projeto. A instância mantém seu volume atual, sem uma segunda instância PostgreSQL.
 
 ### 2. Transformação e Carga
-```bash
-# 1) Gerar o Star Schema e a base única compartilhada pelos dashboards
-uv run python -m src.montar_tabelas
-
-# 2) Executar transformação + DDL + Full Load transacional no PostgreSQL
+```powershell
+# Transforma os CSVs brutos, carrega o PostgreSQL e exporta
+# data/processed/base_analitica.csv do Star Schema
 uv run python -m src.carregar
 ```
 
 ### 3. Consultas SQL, Power BI e Streamlit
 * **Consultas SQL:** Execute `sql/sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
-* **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
+* **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. Após a carga, esse arquivo é exportado do Star Schema PostgreSQL com uma linha por item e os campos usados pelos filtros. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
 * **Streamlit local:**
   ```bash
   uv run streamlit run app/streamlit_app.py
   ```
-  O app cria ou atualiza a mesma base analítica e oferece os filtros de data, região, perfil e modalidade.
+  O app lê `data/processed/base_analitica.csv` e oferece os filtros de data, região, perfil e modalidade. Para atualizar o arquivo canônico pelo banco, execute `uv run python -m src.carregar`; o comando transforma os CSVs, carrega o Star Schema e exporta a base detalhada do PostgreSQL.
 
 ### 4. Execução via Docker (Opcional 5.4)
 O Docker reutiliza o PostgreSQL existente pelo host `host.docker.internal:5434`:
