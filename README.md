@@ -20,15 +20,20 @@ O projeto transforma três bases brutas com inconsistências estruturais (`compr
 
 ```mermaid
 flowchart LR
-    A["CSVs Brutos (data/raw/)<br/>compras | itens | resultados"] --> B["Python ETL<br/>limpeza.py + montar_tabelas.py"]
-    B --> C["Pseudonimização LGPD<br/>HMAC-SHA256 (PF)"]
-    C --> D["CSVs Tratados<br/>(data/processed/)"]
-    D --> E["Carga Transacional<br/>carregar.py -> PostgreSQL"]
-    E --> F["Star Schema<br/>pncp_controladoria"]
-    F --> G["Consultas SQL<br/>02_perguntas.sql"]
-    F --> H["Power BI<br/>Import + 8 Medidas DAX"]
-    D --> I["Streamlit App<br/>metricas.py (Paridade)"]
+    A["CSVs Brutos<br/>data/raw/"] --> D["ETL Python<br/>src.carregar"]
+    B["Execução manual<br/>uv run python -m src.carregar"] --> D
+    C["Airflow opcional<br/>DAG pncp_controladoria_etl"] -->|BashOperator executa<br/>python -m src.carregar| D
+    D --> E["Transformação e pseudonimização<br/>montar_tabelas.py + HMAC-SHA256 PF"]
+    E --> F["CSVs intermediários<br/>data/processed/"]
+    F --> G["Carga transacional<br/>PostgreSQL"]
+    G --> H["Star Schema<br/>pncp_controladoria"]
+    H --> I["Consultas SQL<br/>02_perguntas.sql"]
+    H --> J["Exportação detalhada<br/>base_analitica.csv"]
+    J --> K["Power BI<br/>Import + 8 medidas DAX"]
+    J --> L["Streamlit<br/>filtros + métricas"]
 ```
+
+Na execução manual, o comando `uv run python -m src.carregar` inicia o ETL. Para orquestrá-lo, a DAG do Airflow chama o mesmo módulo dentro do container; as regras de transformação e carga continuam em Python. Após a carga, `base_analitica.csv` é exportada do Star Schema e fica em `data/processed/`, compartilhada com o host pelo volume Docker. Power BI e Streamlit usam essa base detalhada para manter os filtros.
 
 ### Modelo Estrela (Star Schema)
 O banco `pncp_controladoria` segue a modelagem dimensional com uma tabela fato na granularidade de **item válido** (`numero_controle_pncp + numero_item`) e quatro dimensões, além de uma tabela **Calendário** dinâmica em DAX no Power BI:
@@ -175,7 +180,7 @@ Abra `http://localhost:8502` para o dashboard.
 ```powershell
 docker compose --profile airflow up --build airflow
 ```
-Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O ETL carrega o banco `pncp_controladoria`; os metadados do Airflow ficam em um banco PostgreSQL separado, `airflow_metadata`, na mesma instância. Configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local. Sem a URL PostgreSQL, `airflow standalone` usa SQLite para desenvolvimento/testes e exibe o aviso sobre backend de metadados.
+Com o PostgreSQL ativo, os CSVs brutos em `data/raw/` e as variáveis de conexão e HMAC no `.env`, abra `http://localhost:8080` e dispare a DAG `pncp_controladoria_etl` pela interface. Ela é executada sob demanda (`schedule=None`) e chama `python -m src.carregar`, o mesmo ETL do comando manual da seção 3. Ao concluir, o Star Schema é carregado em `pncp_controladoria` e `base_analitica.csv` fica disponível em `data/processed/` no host. Os metadados do Airflow usam o banco PostgreSQL separado `airflow_metadata`; configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local.
 
 ### 7. Streamlit Community Cloud (Opcional 5.4)
 O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git. Se `base_analitica.csv` não estiver disponível no app, execute o ETL localmente com `uv run python -m src.carregar` e envie `data/processed/base_analitica.csv` pelo formulário do Streamlit. O arquivo fica disponível durante a sessão ativa e não é gravado no repositório. Configure `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie `.env` ou a chave HMAC ao repositório público.
