@@ -29,6 +29,7 @@ REGIAO = {"AC": "Norte", "AM": "Norte", "AP": "Norte", "PA": "Norte", "RO": "Nor
           "MS": "Centro-Oeste", "MT": "Centro-Oeste", "ES": "Sudeste", "MG": "Sudeste", "RJ": "Sudeste", "SP": "Sudeste",
           "PR": "Sul", "RS": "Sul", "SC": "Sul"}
 PODER = {"E": "Executivo", "L": "Legislativo", "J": "Judiciário", "N": "Não informado"}
+FORMATO_HMAC_PF = "PF_<HMAC-SHA256-hex-64>"
 
 
 def ler(nome, pasta_raw=None):
@@ -220,6 +221,7 @@ def main(pasta_raw=None, pasta_processed=None):
     manifesto = {
         "linhas_base_analitica": len(base_analitica),
         "hmac_key_id": hashlib.sha256(chave_hmac.encode("utf-8")).hexdigest(),
+        "hmac_pf_formato": FORMATO_HMAC_PF,
         "identificadores_pf_pseudonimizados": True,
     }
     (pasta_processed / "manifesto.json").write_text(

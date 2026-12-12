@@ -3,10 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import tempfile
-from threading import Lock
-from pathlib import Path
+from io import BytesIO
 
+import pandas as pd
 import streamlit as st
 from src import config
 
@@ -31,7 +30,15 @@ def obter_chave_hmac() -> str:
 CHAVE_HMAC = obter_chave_hmac()
 from src import metricas, montar_tabelas
 ARQUIVOS_ORIGEM = ("compras.csv", "itens.csv", "resultados.csv")
-ETL_UPLOAD_LOCK = Lock()
+COLUNAS_BASE_OBRIGATORIAS = {
+    "numero_controle_pncp", "numero_item", "sk_orgao", "sk_fornecedor",
+    "sk_modalidade", "sk_localidade", "data_publicacao", "data_homologacao",
+    "descricao_item", "perfil_gasto", "quantidade", "valor_unitario_estimado",
+    "valor_total_estimado", "valor_unitario_homologado", "valor_total_homologado",
+    "comparavel", "economia_valor", "dias_ciclo", "cnpj_orgao", "nome_orgao",
+    "poder", "ni_fornecedor", "nome_fornecedor", "tipo_pessoa", "porte",
+    "modalidade_id", "nome_modalidade", "uf_sigla", "uf_nome", "regiao",
+}
 
 
 def garantir_base_atualizada() -> int:
@@ -41,48 +48,17 @@ def garantir_base_atualizada() -> int:
     manifesto = {}
     if manifesto_path.exists():
         manifesto = json.loads(manifesto_path.read_text(encoding="utf-8"))
-    if not base_path.exists() or manifesto.get("hmac_key_id") != chave_id:
+    formato_hmac = montar_tabelas.FORMATO_HMAC_PF
+    if (
+        not base_path.exists()
+        or manifesto.get("hmac_key_id") != chave_id
+        or manifesto.get("hmac_pf_formato") != formato_hmac
+    ):
         montar_tabelas.main()
         manifesto = json.loads(manifesto_path.read_text(encoding="utf-8"))
-    if manifesto.get("hmac_key_id") != chave_id:
+    if manifesto.get("hmac_key_id") != chave_id or manifesto.get("hmac_pf_formato") != formato_hmac:
         raise RuntimeError("A base tratada não corresponde à chave de pseudonimização configurada.")
     return manifesto_path.stat().st_mtime_ns
-
-
-def carregar_base_enviada(arquivos):
-    """Prepara a mesma base analítica em diretório temporário para o Streamlit Cloud."""
-    chave_id = hashlib.sha256(CHAVE_HMAC.encode("utf-8")).hexdigest()
-    with tempfile.TemporaryDirectory(prefix="pncp-cloud-") as temporario:
-        raiz = Path(temporario)
-        pasta_raw = raiz / "raw"
-        pasta_processed = raiz / "processed"
-        pasta_raw.mkdir()
-
-        for nome in ARQUIVOS_ORIGEM:
-            conteudo = arquivos[nome].getvalue()
-            (pasta_raw / nome).write_bytes(conteudo)
-
-        # Reposições do Streamlit Cloud podem manter o módulo ETL anterior em memória.
-        # Use o contrato de chamada sem argumentos e redirecione os caminhos por sessão,
-        # restaurando-os ao final; o lock evita cruzamento entre uploads concorrentes.
-        with ETL_UPLOAD_LOCK:
-            raw_original, processed_original = config.PASTA_RAW, config.PASTA_PROCESSED
-            config.PASTA_RAW, config.PASTA_PROCESSED = pasta_raw, pasta_processed
-            try:
-                montar_tabelas.main()
-            finally:
-                config.PASTA_RAW, config.PASTA_PROCESSED = raw_original, processed_original
-        manifesto = json.loads((pasta_processed / "manifesto.json").read_text(encoding="utf-8"))
-        if manifesto.get("hmac_key_id") != chave_id:
-            raise RuntimeError("A base enviada não corresponde à chave HMAC configurada.")
-
-        df = metricas.carregar_base_analitica(pasta_processed)
-        pessoas_fisicas = df["tipo_pessoa"].astype("string").str.upper().eq("PF")
-        nomes_expostos = pessoas_fisicas & df["nome_fornecedor"].astype("string").ne("Pessoa física")
-        if nomes_expostos.any():
-            raise ValueError("A base contém nome de fornecedor PF não pseudonimizado.")
-
-    return df
 
 
 def obter_base_cloud():
@@ -91,33 +67,46 @@ def obter_base_cloud():
         st.success("Base analítica preparada para esta sessão.")
         return base_sessao
 
-    st.info(
-        "Os CSVs não ficam no repositório público. Ao enviá-los, eles serão recebidos pelo "
-        "servidor do Streamlit Cloud e ficarão disponíveis durante esta sessão. As tabelas "
-        "intermediárias são processadas em diretório temporário, sem gravação no repositório. "
-        "Envie apenas se isso estiver de acordo com a política de dados aplicável."
+    st.warning(
+        "A base_analitica.csv não está disponível no Streamlit Cloud. "
+        "Execute o ETL localmente primeiro e envie o CSV gerado para esta sessão."
     )
-    with st.form("form_base_pncp", clear_on_submit=False):
-        arquivos = {
-            nome: st.file_uploader(nome, type=["csv"], key=f"upload_{nome}")
-            for nome in ARQUIVOS_ORIGEM
-        }
-        preparar = st.form_submit_button("Preparar base analítica", type="primary")
+    st.code("uv run python -m src.carregar", language="powershell")
+    st.caption(
+        "O comando carrega o Star Schema no PostgreSQL e exporta "
+        "data/processed/base_analitica.csv. O arquivo enviado ficará disponível apenas nesta sessão."
+    )
+    arquivo_base = st.file_uploader(
+        "Envie data/processed/base_analitica.csv", type=["csv"], key="upload_base_analitica"
+    )
+    if arquivo_base is None:
+        return None
 
-    if preparar:
-        faltantes = [nome for nome, arquivo in arquivos.items() if arquivo is None]
+    try:
+        df = pd.read_csv(
+            BytesIO(arquivo_base.getvalue()),
+            dtype={"cnpj_orgao": str, "ni_fornecedor": str},
+        )
+        faltantes = COLUNAS_BASE_OBRIGATORIAS - set(df.columns)
         if faltantes:
-            st.error("Selecione os três arquivos: compras.csv, itens.csv e resultados.csv.")
-        else:
-            try:
-                with st.spinner("Validando e preparando a base analítica…"):
-                    df = carregar_base_enviada(arquivos)
-                st.session_state["pncp_base_cloud"] = df
-                st.rerun()
-            except Exception as erro:
-                st.error(f"Não foi possível preparar a base analítica: {erro}")
+            raise ValueError(f"Faltam colunas obrigatórias: {', '.join(sorted(faltantes))}.")
+        df = metricas._normalizar_base(df)
 
-    return st.session_state.get("pncp_base_cloud")
+        pessoas_fisicas = df["tipo_pessoa"].astype("string").str.upper().eq("PF")
+        nomes_expostos = pessoas_fisicas & df["nome_fornecedor"].astype("string").ne("Pessoa física")
+        if nomes_expostos.any():
+            raise ValueError("A base contém nome de fornecedor PF não pseudonimizado.")
+        ids_pf = df.loc[pessoas_fisicas, "ni_fornecedor"].fillna("").astype(str)
+        ids_invalidos = ids_pf.ne("") & ~ids_pf.str.fullmatch(r"PF_[0-9a-f]{64}")
+        if ids_invalidos.any():
+            raise ValueError("A base deve usar HMAC-SHA256 completo nos identificadores de PF.")
+
+        st.session_state["pncp_base_cloud"] = df
+        st.success("Base analítica carregada para esta sessão.")
+        return df
+    except Exception as erro:
+        st.error(f"Não foi possível carregar a base analítica: {erro}")
+        return None
 
 
 @st.cache_data(show_spinner="Carregando a base analítica comum…")
@@ -130,7 +119,11 @@ try:
     base_path = config.PASTA_PROCESSED / "base_analitica.csv"
     chave_id = hashlib.sha256(CHAVE_HMAC.encode("utf-8")).hexdigest()
     manifesto = json.loads(manifesto_path.read_text(encoding="utf-8")) if manifesto_path.exists() else {}
-    base_local_valida = base_path.exists() and manifesto.get("hmac_key_id") == chave_id
+    base_local_valida = (
+        base_path.exists()
+        and manifesto.get("hmac_key_id") == chave_id
+        and manifesto.get("hmac_pf_formato") == montar_tabelas.FORMATO_HMAC_PF
+    )
     fontes_locais_disponiveis = all((config.PASTA_RAW / nome).exists() for nome in ARQUIVOS_ORIGEM)
 
     if base_local_valida or fontes_locais_disponiveis:

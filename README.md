@@ -155,13 +155,13 @@ uv run python -m src.carregar
 ```
 
 ### 4. Consultas SQL, Power BI e Streamlit
-* **Consultas SQL:** Execute `sql/sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
+* **Consultas SQL:** Execute `sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
 * **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. Após a carga, esse arquivo é exportado do Star Schema PostgreSQL com uma linha por item e os campos usados pelos filtros. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
 * **Streamlit local:**
   ```bash
   uv run streamlit run app/streamlit_app.py
   ```
-  O app lê `data/processed/base_analitica.csv` e oferece os filtros de data, região, perfil e modalidade. Para atualizar o arquivo canônico pelo banco, execute `uv run python -m src.carregar`; o comando transforma os CSVs, carrega o Star Schema e exporta a base detalhada do PostgreSQL.
+  O app lê `data/processed/base_analitica.csv` e oferece os filtros de data, região, perfil e modalidade. Se a base estiver ausente e os três CSVs brutos existirem em `data/raw/`, o app executa a transformação Python para gerá-la. Para atualizar a base canônica a partir do PostgreSQL, execute `uv run python -m src.carregar`; o comando transforma os CSVs, carrega o Star Schema e exporta a base detalhada do banco.
 
 ### 5. Execução via Docker (Opcional 5.4)
 O Docker reutiliza o PostgreSQL existente pelo host `host.docker.internal:5434`:
@@ -178,7 +178,7 @@ docker compose --profile airflow up --build airflow
 Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O ETL carrega o banco `pncp_controladoria`; os metadados do Airflow ficam em um banco PostgreSQL separado, `airflow_metadata`, na mesma instância. Configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local. Sem a URL PostgreSQL, `airflow standalone` usa SQLite para desenvolvimento/testes e exibe o aviso sobre backend de metadados.
 
 ### 7. Streamlit Community Cloud (Opcional 5.4)
-O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git porque podem conter dados pessoais. No Streamlit Community Cloud, envie `compras.csv`, `itens.csv` e `resultados.csv` pelo formulário do app. O envio transmite os arquivos ao servidor e eles ficam disponíveis durante a sessão ativa; as tabelas intermediárias são escritas em diretório temporário. Faça isso somente se permitido pela política de dados aplicável. Configure também `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie CSVs, dados processados, `.env` ou a chave HMAC ao repositório público.
+O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git. Se `base_analitica.csv` não estiver disponível no app, execute o ETL localmente com `uv run python -m src.carregar` e envie `data/processed/base_analitica.csv` pelo formulário do Streamlit. O arquivo fica disponível durante a sessão ativa e não é gravado no repositório. Configure `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie `.env` ou a chave HMAC ao repositório público.
 
 ---
 
