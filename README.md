@@ -140,14 +140,21 @@ Copy-Item env.example .env       # só na primeira configuração
 
 Configure `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE` e `PNCP_HMAC_KEY` em `.env`. A instância PostgreSQL 17 Alpine existente no Docker Desktop publica a porta `5434`; o database `pncp_controladoria` e a role dedicada `pncp_user` já foram criados para este projeto. A instância mantém seu volume atual, sem uma segunda instância PostgreSQL.
 
-### 2. Transformação e Carga
+### 2. Inicialização do PostgreSQL no Docker
+Antes da carga manual, confirme no Docker Desktop que o container `saas_postgres` está em execução. Se estiver parado, inicie-o no PowerShell:
+```powershell
+docker start saas_postgres
+```
+O banco do projeto deve responder em `127.0.0.1:5434`, conforme o `.env`. O Airflow não é necessário para executar a carga manual; inicie-o apenas se quiser orquestrar a DAG.
+
+### 3. Transformação e Carga
 ```powershell
 # Transforma os CSVs brutos, carrega o PostgreSQL e exporta
 # data/processed/base_analitica.csv do Star Schema
 uv run python -m src.carregar
 ```
 
-### 3. Consultas SQL, Power BI e Streamlit
+### 4. Consultas SQL, Power BI e Streamlit
 * **Consultas SQL:** Execute `sql/sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
 * **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. Após a carga, esse arquivo é exportado do Star Schema PostgreSQL com uma linha por item e os campos usados pelos filtros. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
 * **Streamlit local:**
@@ -156,7 +163,7 @@ uv run python -m src.carregar
   ```
   O app lê `data/processed/base_analitica.csv` e oferece os filtros de data, região, perfil e modalidade. Para atualizar o arquivo canônico pelo banco, execute `uv run python -m src.carregar`; o comando transforma os CSVs, carrega o Star Schema e exporta a base detalhada do PostgreSQL.
 
-### 4. Execução via Docker (Opcional 5.4)
+### 5. Execução via Docker (Opcional 5.4)
 O Docker reutiliza o PostgreSQL existente pelo host `host.docker.internal:5434`:
 ```powershell
 docker compose --profile pipeline run --rm etl
@@ -164,18 +171,18 @@ docker compose up --build streamlit
 ```
 Abra `http://localhost:8502` para o dashboard.
 
-### 5. Airflow (Opcional 5.4)
+### 6. Airflow (Opcional 5.4)
 ```powershell
 docker compose --profile airflow up --build airflow
 ```
 Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O ETL carrega o banco `pncp_controladoria`; os metadados do Airflow ficam em um banco PostgreSQL separado, `airflow_metadata`, na mesma instância. Configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local. Sem a URL PostgreSQL, `airflow standalone` usa SQLite para desenvolvimento/testes e exibe o aviso sobre backend de metadados.
 
-### 6. Streamlit Community Cloud (Opcional 5.4)
+### 7. Streamlit Community Cloud (Opcional 5.4)
 O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git porque podem conter dados pessoais. No Streamlit Community Cloud, envie `compras.csv`, `itens.csv` e `resultados.csv` pelo formulário do app. O envio transmite os arquivos ao servidor e eles ficam disponíveis durante a sessão ativa; as tabelas intermediárias são escritas em diretório temporário. Faça isso somente se permitido pela política de dados aplicável. Configure também `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie CSVs, dados processados, `.env` ou a chave HMAC ao repositório público.
 
 ---
 
-## 7. Principais Conclusões e Melhorias Futuras
+## 8. Principais Conclusões e Melhorias Futuras
 * **Concentração por Perfil de Gasto:** Embora **Bens** represente a maioria em quantidade de itens (3.310 itens), **Obras e engenharia** concentra **60,8%** de todo o volume homologado (R$ 4,89 bilhões), exigindo maior rigor de auditoria em orçamentos-base e prazos.
 * **Deságio Médio:** Nos 5.457 itens comparáveis, observou-se deságio agregado de **14,46%** (R$ 992,86 milhões), com apenas **27** itens homologados acima do valor estimado.
 * **Celeridade Administrativa:** O tempo médio entre publicação e homologação foi de **48,1 dias**, com amplitude de 0 a 611 dias e 230 itens sem ciclo válido devido a datas ausentes ou invertidas na origem.
@@ -183,7 +190,7 @@ O código pode ficar em repositório público; os CSVs brutos e processados são
 
 ---
 
-## 8. Links do Projeto
+## 9. Links do Projeto
 * **Repositório GitHub:** `<inserir-link-do-repositorio>`
 * **Vídeo de Apresentação:** `<inserir-link-do-video>`
 * **Painel Streamlit Community Cloud:** `<inserir-link-do-app-streamlit>`
