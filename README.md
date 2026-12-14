@@ -20,15 +20,20 @@ O projeto transforma três bases brutas com inconsistências estruturais (`compr
 
 ```mermaid
 flowchart LR
-    A["CSVs Brutos (data/raw/)<br/>compras | itens | resultados"] --> B["Python ETL<br/>limpeza.py + montar_tabelas.py"]
-    B --> C["Pseudonimização LGPD<br/>HMAC-SHA256 (PF)"]
-    C --> D["CSVs Tratados<br/>(data/processed/)"]
-    D --> E["Carga Transacional<br/>carregar.py -> PostgreSQL"]
-    E --> F["Star Schema<br/>pncp_controladoria"]
-    F --> G["Consultas SQL<br/>02_perguntas.sql"]
-    F --> H["Power BI<br/>Import + 8 Medidas DAX"]
-    D --> I["Streamlit App<br/>metricas.py (Paridade)"]
+    A["CSVs Brutos<br/>data/raw/"] --> D["ETL Python<br/>src.carregar"]
+    B["Execução manual<br/>uv run python -m src.carregar"] --> D
+    C["Airflow opcional<br/>DAG pncp_controladoria_etl"] -->|BashOperator executa<br/>python -m src.carregar| D
+    D --> E["Transformação e pseudonimização<br/>montar_tabelas.py + HMAC-SHA256 PF"]
+    E --> F["CSVs intermediários<br/>data/processed/"]
+    F --> G["Carga transacional<br/>PostgreSQL"]
+    G --> H["Star Schema<br/>pncp_controladoria"]
+    H --> I["Consultas SQL<br/>02_perguntas.sql"]
+    H --> J["Exportação detalhada<br/>base_analitica.csv"]
+    J --> K["Power BI<br/>Import + 8 medidas DAX"]
+    J --> L["Streamlit<br/>filtros + métricas"]
 ```
+
+Na execução manual, o comando `uv run python -m src.carregar` inicia o ETL. Para orquestrá-lo, a DAG do Airflow chama o mesmo módulo dentro do container; as regras de transformação e carga continuam em Python. Após a carga, `base_analitica.csv` é exportada do Star Schema e fica em `data/processed/`, compartilhada com o host pelo volume Docker. Power BI e Streamlit usam essa base detalhada para manter os filtros.
 
 ### Modelo Estrela (Star Schema)
 O banco `pncp_controladoria` segue a modelagem dimensional com uma tabela fato na granularidade de **item válido** (`numero_controle_pncp + numero_item`) e quatro dimensões, além de uma tabela **Calendário** dinâmica em DAX no Power BI:
@@ -140,25 +145,30 @@ Copy-Item env.example .env       # só na primeira configuração
 
 Configure `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DATABASE` e `PNCP_HMAC_KEY` em `.env`. A instância PostgreSQL 17 Alpine existente no Docker Desktop publica a porta `5434`; o database `pncp_controladoria` e a role dedicada `pncp_user` já foram criados para este projeto. A instância mantém seu volume atual, sem uma segunda instância PostgreSQL.
 
-### 2. Transformação e Carga
-```bash
-# 1) Gerar o Star Schema e a base única compartilhada pelos dashboards
-uv run python -m src.montar_tabelas
+### 2. Inicialização do PostgreSQL no Docker
+Antes da carga manual, confirme no Docker Desktop que o container `saas_postgres` está em execução. Se estiver parado, inicie-o no PowerShell:
+```powershell
+docker start saas_postgres
+```
+O banco do projeto deve responder em `127.0.0.1:5434`, conforme o `.env`. O Airflow não é necessário para executar a carga manual; inicie-o apenas se quiser orquestrar a DAG.
 
-# 2) Executar transformação + DDL + Full Load transacional no PostgreSQL
+### 3. Transformação e Carga
+```powershell
+# Transforma os CSVs brutos, carrega o PostgreSQL e exporta
+# data/processed/base_analitica.csv do Star Schema
 uv run python -m src.carregar
 ```
 
-### 3. Consultas SQL, Power BI e Streamlit
-* **Consultas SQL:** Execute `sql/sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
-* **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
+### 4. Consultas SQL, Power BI e Streamlit
+* **Consultas SQL:** Execute `sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
+* **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. Após a carga, esse arquivo é exportado do Star Schema PostgreSQL com uma linha por item e os campos usados pelos filtros. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
 * **Streamlit local:**
   ```bash
   uv run streamlit run app/streamlit_app.py
   ```
-  O app cria ou atualiza a mesma base analítica e oferece os filtros de data, região, perfil e modalidade.
+  O app lê `data/processed/base_analitica.csv` e oferece os filtros de data, região, perfil e modalidade. Se a base estiver ausente e os três CSVs brutos existirem em `data/raw/`, o app executa a transformação Python para gerá-la. Para atualizar a base canônica a partir do PostgreSQL, execute `uv run python -m src.carregar`; o comando transforma os CSVs, carrega o Star Schema e exporta a base detalhada do banco.
 
-### 4. Execução via Docker (Opcional 5.4)
+### 5. Execução via Docker (Opcional 5.4)
 O Docker reutiliza o PostgreSQL existente pelo host `host.docker.internal:5434`:
 ```powershell
 docker compose --profile pipeline run --rm etl
@@ -166,18 +176,18 @@ docker compose up --build streamlit
 ```
 Abra `http://localhost:8502` para o dashboard.
 
-### 5. Airflow (Opcional 5.4)
+### 6. Airflow (Opcional 5.4)
 ```powershell
 docker compose --profile airflow up --build airflow
 ```
-Abra `http://localhost:8080` e execute a DAG `pncp_controladoria_etl` manualmente. O ETL carrega o banco `pncp_controladoria`; os metadados do Airflow ficam em um banco PostgreSQL separado, `airflow_metadata`, na mesma instância. Configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local. Sem a URL PostgreSQL, `airflow standalone` usa SQLite para desenvolvimento/testes e exibe o aviso sobre backend de metadados.
+Com o PostgreSQL ativo, os CSVs brutos em `data/raw/` e as variáveis de conexão e HMAC no `.env`, abra `http://localhost:8080` e dispare a DAG `pncp_controladoria_etl` pela interface. Ela é executada sob demanda (`schedule=None`) e chama `python -m src.carregar`, o mesmo ETL do comando manual da seção 3. Ao concluir, o Star Schema é carregado em `pncp_controladoria` e `base_analitica.csv` fica disponível em `data/processed/` no host. Os metadados do Airflow usam o banco PostgreSQL separado `airflow_metadata`; configure `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN` e uma chave persistente `AIRFLOW__CORE__FERNET_KEY` no `.env` local.
 
-### 6. Streamlit Community Cloud (Opcional 5.4)
-O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git porque podem conter dados pessoais. No Streamlit Community Cloud, envie `compras.csv`, `itens.csv` e `resultados.csv` pelo formulário do app. O envio transmite os arquivos ao servidor e eles ficam disponíveis durante a sessão ativa; as tabelas intermediárias são escritas em diretório temporário. Faça isso somente se permitido pela política de dados aplicável. Configure também `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie CSVs, dados processados, `.env` ou a chave HMAC ao repositório público.
+### 7. Streamlit Community Cloud (Opcional 5.4)
+O código pode ficar em repositório público; os CSVs brutos e processados são ignorados pelo Git. Se `base_analitica.csv` não estiver disponível no app, execute o ETL localmente com `uv run python -m src.carregar` e envie `data/processed/base_analitica.csv` pelo formulário do Streamlit. O arquivo fica disponível durante a sessão ativa e não é gravado no repositório. Configure `PNCP_HMAC_KEY` em **App settings > Secrets**, usando `.streamlit/secrets.example.toml` como formato. Nunca envie `.env` ou a chave HMAC ao repositório público.
 
 ---
 
-## 7. Principais Conclusões e Melhorias Futuras
+## 8. Principais Conclusões e Melhorias Futuras
 * **Concentração por Perfil de Gasto:** Embora **Bens** represente a maioria em quantidade de itens (3.310 itens), **Obras e engenharia** concentra **60,8%** de todo o volume homologado (R$ 4,89 bilhões), exigindo maior rigor de auditoria em orçamentos-base e prazos.
 * **Deságio Médio:** Nos 5.457 itens comparáveis, observou-se deságio agregado de **14,46%** (R$ 992,86 milhões), com apenas **27** itens homologados acima do valor estimado.
 * **Celeridade Administrativa:** O tempo médio entre publicação e homologação foi de **48,1 dias**, com amplitude de 0 a 611 dias e 230 itens sem ciclo válido devido a datas ausentes ou invertidas na origem.
@@ -185,7 +195,7 @@ O código pode ficar em repositório público; os CSVs brutos e processados são
 
 ---
 
-## 8. Links do Projeto
+## 9. Links do Projeto
 * **Repositório GitHub:** `<inserir-link-do-repositorio>`
 * **Vídeo de Apresentação:** `<inserir-link-do-video>`
 * **Painel Streamlit Community Cloud:** `<inserir-link-do-app-streamlit>`
