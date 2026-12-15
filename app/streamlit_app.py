@@ -61,14 +61,45 @@ def garantir_base_atualizada() -> int:
     return manifesto_path.stat().st_mtime_ns
 
 
+def validar_base_cloud(df: pd.DataFrame) -> pd.DataFrame:
+    faltantes = COLUNAS_BASE_OBRIGATORIAS - set(df.columns)
+    if faltantes:
+        raise ValueError(f"Faltam colunas obrigatórias: {', '.join(sorted(faltantes))}.")
+    df = metricas._normalizar_base(df)
+
+    pessoas_fisicas = df["tipo_pessoa"].astype("string").str.upper().eq("PF")
+    nomes_expostos = pessoas_fisicas & df["nome_fornecedor"].astype("string").ne("Pessoa física")
+    if nomes_expostos.any():
+        raise ValueError("A base contém nome de fornecedor PF não pseudonimizado.")
+    ids_pf = df.loc[pessoas_fisicas, "ni_fornecedor"].fillna("").astype(str)
+    ids_invalidos = ids_pf.ne("") & ~ids_pf.str.fullmatch(r"PF_[0-9a-f]{64}")
+    if ids_invalidos.any():
+        raise ValueError("A base deve usar HMAC-SHA256 completo nos identificadores de PF.")
+    return df
+
+
 def obter_base_cloud():
     base_sessao = st.session_state.get("pncp_base_cloud")
     if base_sessao is not None:
         st.success("Base analítica preparada para esta sessão.")
         return base_sessao
 
+    base_repositorio = config.PASTA_PROCESSED / "base_analitica.csv"
+    if base_repositorio.exists():
+        try:
+            df = pd.read_csv(
+                base_repositorio,
+                dtype={"cnpj_orgao": str, "ni_fornecedor": str},
+            )
+            df = validar_base_cloud(df)
+            st.session_state["pncp_base_cloud"] = df
+            st.success("Base analítica do repositório carregada para esta sessão.")
+            return df
+        except Exception as erro:
+            st.warning(f"Não foi possível validar a base do repositório: {erro}")
+
     st.warning(
-        "A base_analitica.csv não está disponível no Streamlit Cloud. "
+        "Uma base_analitica.csv válida não foi encontrada no Streamlit Cloud. "
         "Execute o ETL localmente primeiro e envie o CSV gerado para esta sessão."
     )
     st.code("uv run python -m src.carregar", language="powershell")
@@ -87,19 +118,7 @@ def obter_base_cloud():
             BytesIO(arquivo_base.getvalue()),
             dtype={"cnpj_orgao": str, "ni_fornecedor": str},
         )
-        faltantes = COLUNAS_BASE_OBRIGATORIAS - set(df.columns)
-        if faltantes:
-            raise ValueError(f"Faltam colunas obrigatórias: {', '.join(sorted(faltantes))}.")
-        df = metricas._normalizar_base(df)
-
-        pessoas_fisicas = df["tipo_pessoa"].astype("string").str.upper().eq("PF")
-        nomes_expostos = pessoas_fisicas & df["nome_fornecedor"].astype("string").ne("Pessoa física")
-        if nomes_expostos.any():
-            raise ValueError("A base contém nome de fornecedor PF não pseudonimizado.")
-        ids_pf = df.loc[pessoas_fisicas, "ni_fornecedor"].fillna("").astype(str)
-        ids_invalidos = ids_pf.ne("") & ~ids_pf.str.fullmatch(r"PF_[0-9a-f]{64}")
-        if ids_invalidos.any():
-            raise ValueError("A base deve usar HMAC-SHA256 completo nos identificadores de PF.")
+        df = validar_base_cloud(df)
 
         st.session_state["pncp_base_cloud"] = df
         st.success("Base analítica carregada para esta sessão.")
