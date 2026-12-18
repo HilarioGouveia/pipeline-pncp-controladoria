@@ -18,6 +18,8 @@ RUN uv sync --locked --no-dev --no-install-project
 # Copia o codigo-fonte, scripts SQL e dados brutos
 COPY src/ ./src/
 COPY app/ ./app/
+COPY assets/ ./assets/
+COPY .streamlit/config.toml ./.streamlit/config.toml
 COPY sql/ ./sql/
 COPY data/raw/ ./data/raw/
 

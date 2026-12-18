@@ -1,14 +1,21 @@
 {
-  "name": "PNCP Controladoria",
-  "dataColors": ["#2F6B3D", "#729B4B", "#A5C67A", "#D0A340", "#3D718C", "#AD5B4D"],
-  "background": "#FFFFFF",
-  "foreground": "#1E2A1F",
-  "tableAccent": "#2F6B3D",
+  "name": "PNCP Controladoria — Acreditaí Dark",
+  "dataColors": ["#38BDF8", "#2563EB", "#22C55E", "#8B5CF6", "#F59E0B", "#EF4444", "#7DD3FC"],
+  "background": "#07111F",
+  "foreground": "#F8FAFC",
+  "tableAccent": "#38BDF8",
+  "good": "#22C55E",
+  "neutral": "#F59E0B",
+  "bad": "#EF4444",
+  "maximum": "#38BDF8",
+  "center": "#2563EB",
+  "minimum": "#0F172A",
   "visualStyles": {
     "*": {
       "*": {
-        "title": [{ "show": true, "fontFamily": "Segoe UI", "fontSize": 12, "fontColor": { "solid": { "color": "#1E2A1F" } } }],
-        "labels": [{ "fontFamily": "Segoe UI", "color": { "solid": { "color": "#1E2A1F" } } }]
+        "background": [{ "show": true, "color": { "solid": { "color": "#111C31" } }, "transparency": 0 }],
+        "title": [{ "show": true, "fontFamily": "Segoe UI", "fontSize": 12, "fontColor": { "solid": { "color": "#F8FAFC" } } }],
+        "labels": [{ "fontFamily": "Segoe UI", "color": { "solid": { "color": "#CBD5E1" } } }]
       }
     }
   }

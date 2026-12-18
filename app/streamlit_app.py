@@ -4,12 +4,16 @@ import hashlib
 import json
 import os
 from io import BytesIO
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 from src import config
 
 st.set_page_config(page_title="PNCP | Controladoria", page_icon="📊", layout="wide")
+CSS_PATH = Path(__file__).resolve().parents[1] / "assets" / "tema.css"
+if CSS_PATH.exists():
+    st.markdown(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
 def obter_chave_hmac() -> str:
@@ -169,8 +173,15 @@ def percentual(valor: float | int | None) -> str:
     return f"{valor:.2f}%".replace(".", ",")
 
 
-st.title("Contratações públicas federais")
-st.caption("PNCP · exercício 2025 · valores homologados e economia estimada")
+st.markdown(
+    """
+    <section class="pncp-hero">
+      <h1><span>PNCP</span> | Controladoria</h1>
+      <p>Contratações públicas federais · exercício 2025 · valores homologados e economia estimada</p>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
     st.header("Filtros")
@@ -219,10 +230,10 @@ with tab_resumo:
     mensal = (df.dropna(subset=["data_publicacao"]).assign(mes=lambda x: x["data_publicacao"].dt.to_period("M").astype(str))
               .groupby("mes", as_index=False)["valor_total_homologado"].sum().sort_values("mes"))
     left.subheader("Volume homologado por mês")
-    left.bar_chart(mensal, x="mes", y="valor_total_homologado", color="#2f6b3d")
+    left.bar_chart(mensal, x="mes", y="valor_total_homologado", color="#38BDF8")
     perfil = metricas.tabela_perfil_gasto(df)
     right.subheader("Volume por perfil de gasto")
-    right.bar_chart(perfil, x="perfil_gasto", y="volume_homologado", color="#729b4b")
+    right.bar_chart(perfil, x="perfil_gasto", y="volume_homologado", color="#2563EB")
     st.caption("A seleção de filtros afeta todos os cartões, gráficos e tabelas.")
 
 with tab_economia:
@@ -238,7 +249,7 @@ with tab_fornecedores:
 with tab_modalidades:
     mod = metricas.tabela_modalidades(df)
     left, right = st.columns([1, 1.4])
-    left.bar_chart(mod, x="nome_modalidade", y="volume_homologado", color="#2f6b3d")
+    left.bar_chart(mod, x="nome_modalidade", y="volume_homologado", color="#38BDF8")
     right.dataframe(mod, width="stretch", hide_index=True)
 
 with tab_ciclo:
@@ -250,7 +261,7 @@ with tab_ciclo:
 with tab_regiao:
     regional = metricas.tabela_regional(df)
     left, right = st.columns([1, 1.4])
-    left.bar_chart(regional.head(15), x="uf_sigla", y="volume_homologado", color="#2f6b3d")
+    left.bar_chart(regional.head(15), x="uf_sigla", y="volume_homologado", color="#2563EB")
     right.dataframe(regional, width="stretch", hide_index=True)
 
 with tab_perfil:

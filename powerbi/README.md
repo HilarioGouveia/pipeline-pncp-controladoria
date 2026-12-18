@@ -19,7 +19,7 @@ O Power BI Desktop importa diretamente do PostgreSQL as quatro dimensões e a ta
 
 6. Crie a tabela calculada usando `Calendario.dax`, marque-a como tabela de datas e relacione `Calendario[Date]` (1) a `fato_item_contratado[data_publicacao]` (*), ativa e unidirecional. Ordene `Nome do Mes` por `Numero do Mes` e `Ano-Mes` por `Ano-Mes Num`. Se necessário analisar homologação por data, crie também relação inativa com `data_homologacao`.
 7. Crie as medidas de `medidas.dax`. A medida de concentração usa `dim_fornecedor[ni_fornecedor]`; os filtros e eixos categóricos devem vir das dimensões (`regiao`/`uf_sigla`, `nome_modalidade`, `perfil_gasto` da fato, e atributos da dimensão correspondente).
-8. Monte as páginas e visuais definidos em `visuais.json`, usando os campos da fato e dimensões. Importe `tema.json` em **Exibir > Temas > Procurar temas**.
+8. Monte as páginas e visuais definidos em `visuais.json`, usando os campos da fato e dimensões. Importe `tema.json` em **Exibir > Temas > Procurar temas**. O tema usa o padrão escuro corporativo do Acreditaí: fundo `#07111F`, superfícies `#0F172A`/`#111C31`, texto claro e acentos azul-ciano (`#2563EB`/`#38BDF8`), com verde, âmbar, vermelho e roxo para séries e estados.
 9. Salve como `powerbi/dashboard.pbix` com o armazenamento em **Importar**.
 
 ## Paridade com o Streamlit
