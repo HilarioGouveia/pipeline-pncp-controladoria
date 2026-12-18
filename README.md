@@ -20,20 +20,24 @@ O projeto transforma três bases brutas com inconsistências estruturais (`compr
 
 ```mermaid
 flowchart LR
-    A["CSVs Brutos<br/>data/raw/"] --> D["ETL Python<br/>src.carregar"]
-    B["Execução manual<br/>uv run python -m src.carregar"] --> D
-    C["Airflow opcional<br/>DAG pncp_controladoria_etl"] -->|BashOperator executa<br/>python -m src.carregar| D
-    D --> E["Transformação e pseudonimização<br/>montar_tabelas.py + HMAC-SHA256 PF"]
-    E --> F["CSVs intermediários<br/>data/processed/"]
-    F --> G["Carga transacional<br/>PostgreSQL"]
-    G --> H["Star Schema<br/>pncp_controladoria"]
-    H --> I["Consultas SQL<br/>02_perguntas.sql"]
-    H --> J["Exportação detalhada<br/>base_analitica.csv"]
-    J --> K["Power BI<br/>Import + 8 medidas DAX"]
-    J --> L["Streamlit<br/>filtros + métricas"]
+    A["CSVs brutos<br/>data/raw/"] --> B["Higienização<br/>src/limpeza.py"]
+    B --> C["Transformação, regras e HMAC<br/>src/montar_tabelas.py"]
+    M["Execução manual<br/>uv run python -m src.carregar"] --> D
+    N["Airflow opcional<br/>DAG chama src.carregar"] --> D
+    C --> D["Preparação das tabelas intermediárias<br/>data/processed/"]
+    C -->|Itens inválidos e motivos| G
+    D --> E["sql/01_criar_banco.sql<br/>criação do Star Schema"]
+    E --> F["Carga transacional<br/>dimensões e fato"]
+    F --> G["Validação<br/>contagens, chaves duplicadas, FKs e rejeitados"]
+    G --> H["PostgreSQL<br/>pncp_controladoria"]
+    H --> I["Consultas SQL<br/>sql/02_perguntas.sql"]
+    H --> J["Exportação<br/>data/processed/base_analitica.csv"]
+    H --> K["Power BI Desktop<br/>PostgreSQL · Import · 5 tabelas + Calendário DAX"]
+    J --> L["Streamlit<br/>CSV · filtros + métricas"]
+    O["Streamlit Cloud<br/>ETL local ou upload dos CSVs"] --> L
 ```
 
-Na execução manual, o comando `uv run python -m src.carregar` inicia o ETL. Para orquestrá-lo, a DAG do Airflow chama o mesmo módulo dentro do container; as regras de transformação e carga continuam em Python. Após a carga, `base_analitica.csv` é exportada do Star Schema e fica em `data/processed/`, compartilhada com o host pelo volume Docker. Power BI e Streamlit usam essa base detalhada para manter os filtros.
+Na execução manual, `uv run python -m src.carregar` executa a preparação, aplica o DDL de `sql/01_criar_banco.sql`, carrega as dimensões e a fato em transação e confere os resultados. A DAG opcional do Airflow chama o mesmo ETL dentro do container. A validação confere contagens esperadas; as restrições `UNIQUE` e PK impedem chaves duplicadas, as FKs verificam a integridade referencial, e `montar_tabelas.py` registra os itens rejeitados por regra de negócio. Depois da carga, `base_analitica.csv` é exportada para uso do Streamlit local/Cloud. O Power BI conecta-se diretamente às cinco tabelas do PostgreSQL em modo Importar; o modelo importado fica dentro do PBIX e pode ser aberto sem o banco, embora uma atualização dos dados exija a conexão.
 
 ### Modelo Estrela (Star Schema)
 O banco `pncp_controladoria` segue a modelagem dimensional com uma tabela fato na granularidade de **item válido** (`numero_controle_pncp + numero_item`) e quatro dimensões, além de uma tabela **Calendário** dinâmica em DAX no Power BI:
@@ -60,13 +64,13 @@ O banco `pncp_controladoria` segue a modelagem dimensional com uma tabela fato n
 │   └── secrets.example.toml      # Modelo de segredo para publicação
 ├── data/
 │   ├── raw/                      # compras.csv, itens.csv e resultados.csv (inalterados)
-│   └── processed/                # Star Schema e base analítica única dos dashboards
+│   └── processed/                # Tabelas intermediárias e CSV analítico do Streamlit
 ├── powerbi/
-│   ├── consultas/                 # Power Query para importar a base analítica comum
+│   ├── consultas/                 # Power Query M para importar as 5 tabelas do PostgreSQL
 │   ├── medidas.dax               # Oito medidas requeridas
 │   └── visuais.json               # Especificação das páginas e visuais
 ├── sql/
-│   ├── 01_criar_banco.sql        # DDL das dimensões, fato e restrições (PK/FK/UNIQUE/CHECK)
+│   ├── 01_criar_banco.sql        # DDL do Star Schema e restrições (PK/FK/UNIQUE/CHECK)
 │   └── sql/02_perguntas.sql      # Consultas SQL das 6 perguntas de negócio
 ├── src/
 │   ├── __init__.py
@@ -109,7 +113,7 @@ O banco `pncp_controladoria` segue a modelagem dimensional com uma tabela fato n
 * **Perfil do Gasto:** Classificação via limites de palavra (`\b`) para `obra`, `obras`, `construção`/`construcao`, `reforma` e `engenharia` na descrição do item ou objeto da compra com prioridade sobre `material_ou_servico` (`Material` $\rightarrow$ `Bens`, `Serviço` $\rightarrow$ `Serviços`).
 
 ### Segurança e Privacidade (LGPD)
-Para evitar a exposição de CPFs e nomes de pessoas físicas em relatórios Power BI ou Streamlit, os fornecedores com `tipo_pessoa = 'PF'` são pseudonimizados antes da carga por meio de **`HMAC-SHA256`**. A chave `PNCP_HMAC_KEY` é obrigatória e fica no `.env` local ou nos Secrets do Streamlit Cloud; o ETL falha se ela não estiver configurada. `nome_fornecedor` de PF é substituído por `"Pessoa física"`. O identificador pseudonimizado continua sendo dado pessoal e a chave nunca deve ser versionada. A base única `data/processed/base_analitica.csv` é validada antes de alimentar os dashboards.
+Para evitar a exposição de CPFs e nomes de pessoas físicas nos dados analíticos, os fornecedores com `tipo_pessoa = 'PF'` são pseudonimizados antes da carga por meio de **`HMAC-SHA256`**. A chave `PNCP_HMAC_KEY` é obrigatória e fica no `.env` local ou nos Secrets do Streamlit Cloud; o ETL falha se ela não estiver configurada. `nome_fornecedor` de PF é substituído por `"Pessoa física"`. O identificador pseudonimizado continua sendo dado pessoal e a chave nunca deve ser versionada. A exportação `data/processed/base_analitica.csv`, usada pelo Streamlit, é validada antes de alimentar o app; o Power BI importa as tabelas do mesmo Star Schema.
 
 ---
 
@@ -161,7 +165,7 @@ uv run python -m src.carregar
 
 ### 4. Consultas SQL, Power BI e Streamlit
 * **Consultas SQL:** Execute `sql/02_perguntas.sql` no banco `pncp_controladoria` para auditar as 6 perguntas de negócio.
-* **Power BI:** Importe `data/processed/base_analitica.csv` em modo Importação. Após a carga, esse arquivo é exportado do Star Schema PostgreSQL com uma linha por item e os campos usados pelos filtros. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`.
+* **Power BI:** Importe as cinco tabelas do PostgreSQL em modo Importação. Crie as quatro relações dimensão-fato e a tabela Calendário DAX. O Power Query, calendário, oito medidas, tema e mapa dos visuais estão em `powerbi/`; o procedimento está em `powerbi/README.md`. O CSV analítico não é fonte do PBIX.
 * **Streamlit local:**
   ```bash
   uv run streamlit run app/streamlit_app.py

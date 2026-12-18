@@ -1,6 +1,6 @@
 Calendario =
-VAR DataMinima = MIN(base_analitica[data_publicacao])
-VAR DataMaxima = MAX(base_analitica[data_publicacao])
+VAR DataMinima = MIN(fato_item_contratado[data_publicacao])
+VAR DataMaxima = MAX(fato_item_contratado[data_publicacao])
 RETURN
 ADDCOLUMNS(
     CALENDAR(DataMinima, DataMaxima),
