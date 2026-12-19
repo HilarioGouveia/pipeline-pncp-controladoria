@@ -1,5 +1,7 @@
 # Pipeline ETL e Análise de Contratações Públicas Federais (PNCP 2025)
 
+**Dashboard online:** [Abrir no Streamlit Cloud](https://pipeline-pncp-controladoria.streamlit.app/) · **Código-fonte:** [GitHub](https://github.com/HilarioGouveia/pipeline-pncp-controladoria)
+
 ## 1. Contextualização e Objetivo
 Solução de engenharia e análise de dados desenvolvida para apoiar uma Controladoria no acompanhamento de contratações públicas federais publicadas no **Portal Nacional de Contratações Públicas (PNCP)** entre **02/01/2025 e 31/12/2025**.
 
