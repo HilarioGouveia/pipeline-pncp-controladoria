@@ -35,8 +35,12 @@ section[data-testid="stSidebar"] h3 {
 }
 
 .pncp-hero {
-    margin: 0 0 1.5rem;
-    padding: 1.6rem 1.8rem;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0 0 .75rem;
+    padding: .65rem 1.25rem;
     background: linear-gradient(135deg, rgba(37, 99, 235, .18), rgba(56, 189, 248, .05));
     border: 1px solid rgba(56, 189, 248, .3);
     border-radius: 24px;
@@ -46,9 +50,10 @@ section[data-testid="stSidebar"] h3 {
 .pncp-hero h1 {
     margin: 0;
     color: var(--pncp-text);
-    font-size: clamp(1.8rem, 3vw, 2.5rem);
+    font-size: clamp(1.4rem, 2.2vw, 1.85rem);
     font-weight: 800;
     line-height: 1.15;
+    white-space: nowrap;
 }
 
 .pncp-hero h1 span {
@@ -58,14 +63,30 @@ section[data-testid="stSidebar"] h3 {
 }
 
 .pncp-hero p {
-    margin: .55rem 0 0;
+    margin: 0;
     color: #CBD5E1;
-    font-size: 1rem;
+    font-size: .86rem;
+    text-align: right;
+}
+
+@media (max-width: 700px) {
+    .pncp-hero {
+        display: block;
+    }
+
+    .pncp-hero h1 {
+        white-space: normal;
+    }
+
+    .pncp-hero p {
+        margin-top: .3rem;
+        text-align: left;
+    }
 }
 
 [data-testid="stMetric"] {
-    min-height: 7rem;
-    padding: 1rem 1.1rem;
+    min-height: 5.25rem;
+    padding: .7rem .85rem;
     background: var(--pncp-card);
     border: 1px solid rgba(56, 189, 248, .16);
     border-radius: 18px;
@@ -81,6 +102,7 @@ section[data-testid="stSidebar"] h3 {
 
 [data-testid="stMetricValue"] {
     color: var(--pncp-cyan);
+    font-size: clamp(1.1rem, 1.45vw, 1.5rem);
     font-weight: 700;
 }
 

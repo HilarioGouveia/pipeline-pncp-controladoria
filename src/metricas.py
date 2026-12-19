@@ -134,6 +134,7 @@ def tabela_modalidades(df: pd.DataFrame) -> pd.DataFrame:
                 "modalidade_id": mod_id,
                 "nome_modalidade": nome_mod,
                 "qtd_itens": len(g),
+                "qtd_itens_comparaveis": len(cg),
                 "volume_homologado": vol,
                 "economia_nominal": ec_rs if len(cg) > 0 else None,
                 "economia_pct": ec_pct,
